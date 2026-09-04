@@ -1,3 +1,4 @@
+import os
 import logging
 import re
 import importlib
@@ -76,36 +77,48 @@ EMOTION_LEXICONS = {
 }
 
 
-def get_emotion_pipeline():
-    global _emotion_pipeline
-    if _emotion_pipeline is None:
-        with _emotion_lock:
-            if _emotion_pipeline is None:
-                try:
-                    logger.info("[MODEL] Loading Emotion classification model (j-hartmann/emotion-english-distilroberta-base)...")
-                    transformers_mod = importlib.import_module("transformers")
-                    pipeline = getattr(transformers_mod, "pipeline")
-                    
-                    device = -1
-                    try:
-                        torch_mod = importlib.import_module("torch")
-                        if torch_mod.cuda.is_available():
-                            device = 0
-                    except Exception:
-                        device = -1
+def is_low_memory_mode() -> bool:
+    val = os.environ.get("LOW_MEMORY_MODE", "true").strip().lower()
+    return val in {"true", "1", "yes", "on"}
 
-                    _emotion_pipeline = pipeline(
-                        "text-classification",
-                        model="j-hartmann/emotion-english-distilroberta-base",
-                        top_k=None,
-                        device=device,
-                        truncation=True,
-                        max_length=512
-                    )
-                    logger.info("[MODEL] Loaded Emotion model successfully.")
-                except Exception as e:
-                    logger.warning(f"[MODEL] Failed Emotion model: {e}. Fallback emotion heuristic will be active.")
-                    _emotion_pipeline = False
+
+def get_emotion_pipeline():
+    if is_low_memory_mode():
+        return False
+
+    global _emotion_pipeline
+    if _emotion_pipeline is not None:
+        if _emotion_pipeline is not False:
+            logger.info("[MODEL] Reusing cached Emotion model")
+        return _emotion_pipeline
+
+    with _emotion_lock:
+        if _emotion_pipeline is None:
+            try:
+                logger.info("[MODEL] Loading Emotion classification model (j-hartmann/emotion-english-distilroberta-base)...")
+                transformers_mod = importlib.import_module("transformers")
+                pipeline = getattr(transformers_mod, "pipeline")
+                
+                device = -1
+                try:
+                    torch_mod = importlib.import_module("torch")
+                    if torch_mod.cuda.is_available():
+                        device = 0
+                except Exception:
+                    device = -1
+
+                _emotion_pipeline = pipeline(
+                    "text-classification",
+                    model="j-hartmann/emotion-english-distilroberta-base",
+                    top_k=None,
+                    device=device,
+                    truncation=True,
+                    max_length=512
+                )
+                logger.info("[MODEL] Loaded Emotion model successfully.")
+            except (MemoryError, Exception) as e:
+                logger.warning(f"[MODEL] Failed Emotion model: {e}. Fallback emotion heuristic will be active.")
+                _emotion_pipeline = False
     return _emotion_pipeline
 
 

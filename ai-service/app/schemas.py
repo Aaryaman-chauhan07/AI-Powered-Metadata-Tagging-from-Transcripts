@@ -1,5 +1,5 @@
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class AnalyzeRequest(BaseModel):
@@ -10,6 +10,8 @@ class AnalyzeRequest(BaseModel):
 class EntityItem(BaseModel):
     text: str
     label: str
+    confidence: Optional[float] = 0.90
+
 
 
 class SentimentResult(BaseModel):
@@ -25,12 +27,31 @@ class EmotionItem(BaseModel):
 class SpeakerItem(BaseModel):
     speaker: str
     lineCount: int
+    wordCount: Optional[int] = 0
 
 
 class SegmentItem(BaseModel):
     index: int
     heading: str
+    speaker: Optional[str] = ""
     text: str
+    excerpt: str = ""
+    preview: Optional[str] = ""
+
+
+class HandoffItem(BaseModel):
+    from_speaker: str = Field(..., alias="from")
+    to_speaker: str = Field(..., alias="to")
+    segmentIndex: Optional[int] = 1
+    heading: Optional[str] = ""
+    context: Optional[str] = ""
+
+    try:
+        model_config = ConfigDict(populate_by_name=True, validate_by_name=True)
+    except (NameError, ImportError):
+        class Config:
+            validate_by_name = True
+            allow_population_by_field_name = True
 
 
 class CategoryResult(BaseModel):
@@ -39,10 +60,13 @@ class CategoryResult(BaseModel):
 
 
 class AnalyzeResponse(BaseModel):
+    wordCount: Optional[int] = 0
     keywords: List[str]
     entities: List[EntityItem]
     sentiment: SentimentResult
     emotions: List[EmotionItem]
     speakers: List[SpeakerItem]
     segments: List[SegmentItem]
+    handoffs: Optional[List[HandoffItem]] = []
     category: CategoryResult
+
